@@ -1,0 +1,48 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-stone-50 text-stone-800 antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .grid-pattern {
+    background-image: radial-gradient(circle, rgba(45, 110, 60, 0.08) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  .mesh-pattern {
+    background-image:
+      linear-gradient(120deg, rgba(255, 255, 255, 0.5), transparent 42%),
+      radial-gradient(circle at 15% 20%, rgba(68, 201, 192, 0.22), transparent 25%),
+      radial-gradient(circle at 85% 15%, rgba(251, 128, 107, 0.2), transparent 28%),
+      radial-gradient(circle at 70% 90%, rgba(252, 211, 77, 0.2), transparent 30%);
+  }
+  .orbit-ring {
+    border: 1px solid rgba(44, 110, 60, 0.16);
+    border-radius: 9999px;
+    transform: rotate(-18deg);
+  }
+  .orbit-ring::after {
+    content: '';
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    right: 12%;
+    top: 8%;
+    border-radius: 9999px;
+    background: #ee624f;
+    box-shadow: 0 0 0 6px rgba(238, 98, 79, 0.14);
+  }
+}
