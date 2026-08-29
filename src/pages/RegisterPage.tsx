@@ -237,7 +237,7 @@ export default function RegisterPage() {
 
         <div className="pt-2">
           <Button type="submit" size="lg" loading={loading} className="w-full">
-            Create account <ArrowRight size={18} />
+            Create EcoLoop-AI account <ArrowRight size={18} />
           </Button>
         </div>
 
