@@ -36,9 +36,10 @@ export default function LandingPage() {
                   <Sparkles size={15} />
                   AI-powered circular resource matching
                 </div>
-                <h1 className="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl text-stone-900 leading-[1.1] text-balance">
-                  Turn surplus into <span className="text-forest-600">sustainability</span>.
+                <h1 className="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl">
+Turn surplus into <span className="text-forest-600">sustainability ♻️</span>
                 </h1>
+                
                 <p className="mt-6 text-lg text-stone-600 leading-relaxed max-w-xl">
                   EcoLoop AI connects organizations with surplus materials, equipment, and
                   byproducts to those who can use them — keeping resources in productive
