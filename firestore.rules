@@ -25,6 +25,25 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Resources collection — listings created by providers
+    match /resources/{resourceId} {
+      // All authenticated users can read resources
+      allow read: if request.auth != null;
+
+      // Only providers can create resources
+      allow create: if request.auth != null
+        && request.resource.data.provider_id == request.auth.uid;
+
+      // Only the resource owner can update
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.provider_id;
+
+      // Only the resource owner can delete, and only if DRAFT or AVAILABLE
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.provider_id
+        && resource.data.status in ['DRAFT', 'AVAILABLE'];
+    }
+
     // Deny everything else by default
     match /{document=**} {
       allow read, write: if false;
