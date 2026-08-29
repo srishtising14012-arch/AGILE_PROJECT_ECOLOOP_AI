@@ -12,7 +12,7 @@ interface DashboardLayoutProps {
   icon: LucideIcon;
   accent: string;
   children: ReactNode;
-  quickActions: { label: string; icon: LucideIcon; soon?: boolean }[];
+  quickActions: { label: string; icon: LucideIcon; soon?: boolean; onClick?: () => void }[];
 }
 
 export default function DashboardLayout({
@@ -64,7 +64,7 @@ export default function DashboardLayout({
               <button
                 key={i}
                 type="button"
-                onClick={() => selectAction(action.label)}
+                onClick={() => action.onClick ? action.onClick() : selectAction(action.label)}
                 className={`group text-left rounded-2xl bg-white border p-5 transition-all hover:shadow-lg hover:shadow-stone-200/50 hover:-translate-y-0.5 focus:outline-none focus:ring-2 focus:ring-forest-500 focus:ring-offset-2 ${selectedAction === action.label ? 'border-forest-400 shadow-md shadow-forest-900/10' : 'border-stone-200'}`}
                 aria-pressed={selectedAction === action.label}
               >

@@ -10,6 +10,11 @@ import ProfilePage from '@/pages/ProfilePage';
 import ProviderDashboard from '@/pages/dashboards/ProviderDashboard';
 import ReceiverDashboard from '@/pages/dashboards/ReceiverDashboard';
 import AdminDashboard from '@/pages/dashboards/AdminDashboard';
+import ListResourcePage from '@/pages/ListResourcePage';
+import MyListingsPage from '@/pages/MyListingsPage';
+import ResourceDetailsPage from '@/pages/ResourceDetailsPage';
+import DiscoverResourcesPage from '@/pages/DiscoverResourcesPage';
+import ResourceViewPage from '@/pages/ResourceViewPage';
 
 function RedirectAuthenticated({ to }: { to: string }) {
   const { user, profile, loading } = useAuth();
@@ -66,10 +71,58 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/provider/list-resource"
+        element={
+          <ProtectedRoute roles={['provider']}>
+            <ListResourcePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/provider/listings"
+        element={
+          <ProtectedRoute roles={['provider']}>
+            <MyListingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/provider/listings/:id"
+        element={
+          <ProtectedRoute roles={['provider']}>
+            <ResourceDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/provider/listings/:id/edit"
+        element={
+          <ProtectedRoute roles={['provider']}>
+            <ResourceDetailsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/receiver/dashboard"
         element={
           <ProtectedRoute roles={['receiver']}>
             <ReceiverDashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/receiver/discover"
+        element={
+          <ProtectedRoute roles={['receiver']}>
+            <DiscoverResourcesPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/receiver/resource/:id"
+        element={
+          <ProtectedRoute roles={['receiver']}>
+            <ResourceViewPage />
           </ProtectedRoute>
         }
       />
