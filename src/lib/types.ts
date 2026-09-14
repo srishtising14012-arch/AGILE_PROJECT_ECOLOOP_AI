@@ -91,6 +91,40 @@ export type ResourceStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
+export interface CreateResourceData {
+  title: string;
+  category: ResourceCategory;
+  quantity: number;
+  unit: ResourceUnit;
+  condition: ResourceCondition;
+  description: string;
+  image_url?: string | null;
+  city: string;
+  area?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  available_from: string;
+  available_until: string;
+}
+
+export interface ResourceAiAnalysis {
+  material: string;
+  category: string;
+  condition: string;
+  recommendedAction: string;
+  confidence: number;
+  requiresManualReview: boolean;
+  analyzedAt: string;
+  aiConfirmed?: boolean;
+}
+
+export interface ResourceAiFeedback {
+  wasCorrect: boolean;
+  predictedMaterial: string | null;
+  actualUserSelection: string | null;
+  recordedAt: string;
+}
+
 export interface Resource {
   id: string;
   provider_id: string;
@@ -106,24 +140,11 @@ export interface Resource {
   latitude: number | null;
   longitude: number | null;
   status: ResourceStatus;
-  available_from: string; // ISO date
-  available_until: string; // ISO date
-  created_at: string; // ISO timestamp
-  updated_at: string; // ISO timestamp
-}
-
-export interface CreateResourceData {
-  title: string;
-  category: ResourceCategory;
-  quantity: number;
-  unit: ResourceUnit;
-  condition: ResourceCondition;
-  description: string;
-  image_url?: string | null;
-  city: string;
-  area?: string | null;
-  latitude?: number | null;
-  longitude?: number | null;
   available_from: string;
   available_until: string;
+  created_at: string;
+  updated_at: string;
+  ai_analysis?: ResourceAiAnalysis | null;
+  ai_confirmed?: boolean;
+  ai_feedback?: ResourceAiFeedback | null;
 }

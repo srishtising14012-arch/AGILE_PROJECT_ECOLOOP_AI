@@ -7,8 +7,11 @@ import {
   updateResource,
   deleteResource,
   updateResourceStatus,
+  analyzeResourceListing,
+  saveAiFeedback,
 } from '@/lib/resourceService';
-import type { Resource, ResourceStatus } from '@/lib/types';
+import { getConfidenceStatus } from '@/lib/aiAnalysis';
+import type { Resource, ResourceAiAnalysis, ResourceStatus } from '@/lib/types';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import Alert from '@/components/ui/Alert';
@@ -26,6 +29,10 @@ export default function ResourceDetailsPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editData, setEditData] = useState<Partial<Resource> | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [analyzingAi, setAnalyzingAi] = useState(false);
+  const [aiCorrection, setAiCorrection] = useState<string>('');
+  const [showCorrectionPanel, setShowCorrectionPanel] = useState(false);
+  const [feedbackMode, setFeedbackMode] = useState<'yes' | 'no' | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -94,6 +101,126 @@ export default function ResourceDetailsPage() {
         return 'bg-orange-100 text-orange-800';
       default:
         return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  const getConfidenceStyles = (confidence: number) => {
+    const status = getConfidenceStatus(confidence);
+    if (status === 'high') return 'bg-green-100 text-green-800';
+    if (status === 'medium') return 'bg-yellow-100 text-yellow-800';
+    return 'bg-red-100 text-red-800';
+  };
+
+  const aiAnalysis = resource?.ai_analysis ?? null;
+
+  const handleAnalyzeAi = async () => {
+    if (!resource || !id) return;
+
+    setAnalyzingAi(true);
+    setError(null);
+
+    try {
+      const analysis = await analyzeResourceListing(id, resource);
+      const refreshed = await getResource(id);
+      if (refreshed) {
+        setResource(refreshed);
+        setEditData(refreshed);
+      }
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 2500);
+      setFeedbackMode(null);
+      setAiCorrection(analysis.material || resource.category);
+      setShowCorrectionPanel(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI analysis failed');
+    } finally {
+      setAnalyzingAi(false);
+    }
+  };
+
+  const handleUseAiSuggestion = async () => {
+    if (!resource || !aiAnalysis || !id) return;
+
+    try {
+      await updateResource(id, {
+        category: aiAnalysis.material as Resource['category'],
+        condition: aiAnalysis.condition as Resource['condition'],
+        ai_analysis: { ...aiAnalysis, aiConfirmed: true },
+        ai_confirmed: true,
+      });
+
+      const refreshed = await getResource(id);
+      if (refreshed) {
+        setResource(refreshed);
+        setEditData(refreshed);
+      }
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to apply AI suggestion');
+    }
+  };
+
+  const handleCorrectAi = async () => {
+    if (!resource || !id) return;
+
+    const nextCategory = aiCorrection || resource.category;
+    try {
+      await updateResource(id, {
+        category: nextCategory as Resource['category'],
+        ai_analysis: {
+          ...(aiAnalysis ?? {
+            material: nextCategory,
+            category: nextCategory,
+            condition: resource.condition,
+            recommendedAction: 'Reuse',
+            confidence: 0.5,
+            requiresManualReview: true,
+            analyzedAt: new Date().toISOString(),
+          }),
+          aiConfirmed: false,
+        },
+        ai_confirmed: false,
+      });
+
+      await saveAiFeedback(id, {
+        wasCorrect: false,
+        predictedMaterial: aiAnalysis?.material ?? resource.category,
+        actualUserSelection: nextCategory,
+        recordedAt: new Date().toISOString(),
+      });
+
+      const refreshed = await getResource(id);
+      if (refreshed) {
+        setResource(refreshed);
+        setEditData(refreshed);
+      }
+      setSuccess(true);
+      setShowCorrectionPanel(false);
+      setAiCorrection('');
+      setTimeout(() => setSuccess(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to correct AI result');
+    }
+  };
+
+  const handleFeedback = async (wasCorrect: boolean) => {
+    if (!resource || !id || !aiAnalysis) return;
+
+    const actualValue = wasCorrect ? aiAnalysis.material : (aiCorrection || resource.category);
+
+    try {
+      await saveAiFeedback(id, {
+        wasCorrect,
+        predictedMaterial: aiAnalysis.material,
+        actualUserSelection: actualValue,
+        recordedAt: new Date().toISOString(),
+      });
+      setFeedbackMode(wasCorrect ? 'yes' : 'no');
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 2500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to record AI feedback');
     }
   };
 
@@ -400,6 +527,155 @@ export default function ResourceDetailsPage() {
                       )}
                     </div>
                   </div>
+                </Card>
+
+                <Card className="p-6 mb-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-lg font-bold text-gray-900">AI Resource Analysis</h3>
+                    <span
+                      className={`px-2 py-1 rounded-full text-xs font-medium ${
+                        aiAnalysis
+                          ? getConfidenceStyles(aiAnalysis.confidence)
+                          : 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {aiAnalysis ? `${Math.round(aiAnalysis.confidence * 100)}%` : 'Not analyzed'}
+                    </span>
+                  </div>
+
+                  {aiAnalysis ? (
+                    <div className="space-y-3 text-sm text-gray-700">
+                      {!resource.image_url && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          ⚠️ No image uploaded. AI confidence is low. Please review or classify manually.
+                        </div>
+                      )}
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-gray-500">Material</p>
+                        <p className="text-base font-semibold text-gray-900">{aiAnalysis.material}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-gray-500">Category</p>
+                        <p className="text-base font-semibold text-gray-900">{aiAnalysis.category}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-gray-500">Condition</p>
+                        <p className="text-base font-semibold text-gray-900">{aiAnalysis.condition}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-gray-500">Recommended Action</p>
+                        <p className="text-base font-semibold text-gray-900">{aiAnalysis.recommendedAction}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-gray-500">Confidence</p>
+                        <p className="text-base font-semibold text-gray-900">
+                          {Math.round(aiAnalysis.confidence * 100)}%
+                        </p>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            handleUseAiSuggestion();
+                          }}
+                          className="bg-green-600 hover:bg-green-700 text-white text-sm"
+                        >
+                          Use AI Suggestion
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setShowCorrectionPanel((prev) => !prev);
+                          }}
+                          className="bg-yellow-600 hover:bg-yellow-700 text-white text-sm"
+                        >
+                          Correct
+                        </Button>
+                      </div>
+
+                      {showCorrectionPanel && (
+                        <div className="mt-3 space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3">
+                          <select
+                            value={aiCorrection}
+                            onChange={(e) => setAiCorrection(e.target.value)}
+                            className="w-full rounded-md border border-stone-300 px-3 py-2 text-sm"
+                          >
+                            <option value="Plastic">Plastic</option>
+                            <option value="Cardboard">Cardboard</option>
+                            <option value="Paper">Paper</option>
+                            <option value="Glass">Glass</option>
+                            <option value="Metal">Metal</option>
+                            <option value="Food Waste">Food Waste</option>
+                            <option value="E-Waste">E-Waste</option>
+                            <option value="Textile">Textile</option>
+                            <option value="Furniture">Furniture</option>
+                            <option value="Other">Other</option>
+                          </select>
+                          <Button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleCorrectAi();
+                            }}
+                            className="w-full bg-slate-800 hover:bg-slate-900 text-white text-sm"
+                          >
+                            Save Correction
+                          </Button>
+                        </div>
+                      )}
+
+                      <div className="mt-4 border-t border-stone-200 pt-3">
+                        <p className="text-xs uppercase tracking-wide text-gray-500 mb-2">
+                          Was this AI classification correct?
+                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleFeedback(true);
+                            }}
+                            className="flex-1 bg-green-600 hover:bg-green-700 text-white text-sm"
+                          >
+                            👍 Yes
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setFeedbackMode('no');
+                              setShowCorrectionPanel(true);
+                              setAiCorrection(aiAnalysis.material || resource.category);
+                            }}
+                            className="flex-1 bg-red-600 hover:bg-red-700 text-white text-sm"
+                          >
+                            👎 No
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-sm text-gray-600">
+                        This resource has not been analyzed yet. The AI can suggest the material, condition, and recommended action using the image and description.
+                      </p>
+                      <Button
+                        onClick={handleAnalyzeAi}
+                        disabled={analyzingAi}
+                        className="w-full bg-green-600 hover:bg-green-700 text-white"
+                      >
+                        {analyzingAi ? 'Analyzing Resource...' : 'Analyze with AI'}
+                      </Button>
+                    </div>
+                  )}
                 </Card>
 
                 {/* Status Actions */}

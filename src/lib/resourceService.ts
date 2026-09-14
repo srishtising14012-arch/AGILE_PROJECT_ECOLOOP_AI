@@ -14,7 +14,14 @@ import {
   type QueryConstraint,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import type { Resource, CreateResourceData, ResourceStatus } from '@/lib/types';
+import { analyzeResourceWithAi } from '@/lib/aiAnalysis';
+import type {
+  Resource,
+  CreateResourceData,
+  ResourceStatus,
+  ResourceAiAnalysis,
+  ResourceAiFeedback,
+} from '@/lib/types';
 
 const COLLECTION = 'resources';
 
@@ -45,6 +52,9 @@ function toResource(id: string, data: DocumentData): Resource {
     available_until: toIso(data.available_until),
     created_at: toIso(data.created_at),
     updated_at: toIso(data.updated_at),
+    ai_analysis: data.ai_analysis ?? null,
+    ai_confirmed: data.ai_confirmed ?? false,
+    ai_feedback: data.ai_feedback ?? null,
   };
 }
 
@@ -144,13 +154,15 @@ export async function updateResource(
       available_from?: string;
       available_until?: string;
       status?: ResourceStatus;
+      ai_analysis?: ResourceAiAnalysis | null;
+      ai_confirmed?: boolean;
+      ai_feedback?: ResourceAiFeedback | null;
     }
   >
 ): Promise<void> {
   const ref = doc(db, COLLECTION, resourceId);
   const payload: Record<string, unknown> = { ...changes };
   
-  // Convert date strings to Date objects
   if (changes.available_from) {
     payload.available_from = new Date(changes.available_from);
   }
@@ -161,6 +173,37 @@ export async function updateResource(
   payload.updated_at = serverTimestamp();
   
   await updateDoc(ref, payload);
+}
+
+export async function analyzeResourceListing(
+  resourceId: string,
+  resource: Pick<Resource, 'title' | 'category' | 'description' | 'image_url'>
+): Promise<ResourceAiAnalysis> {
+  const analysis = analyzeResourceWithAi({
+    title: resource.title,
+    category: resource.category,
+    description: resource.description,
+    imageUrl: resource.image_url,
+  });
+
+  await updateResource(resourceId, {
+    ai_analysis: analysis,
+    ai_confirmed: false,
+  });
+
+  return analysis;
+}
+
+export async function saveAiFeedback(
+  resourceId: string,
+  feedback: ResourceAiFeedback
+): Promise<void> {
+  const ref = doc(db, COLLECTION, resourceId);
+  await updateDoc(ref, {
+    ai_feedback: feedback,
+    ai_confirmed: feedback.wasCorrect,
+    updated_at: serverTimestamp(),
+  });
 }
 
 /**
