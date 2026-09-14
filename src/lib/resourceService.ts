@@ -161,18 +161,18 @@ export async function updateResource(
   >
 ): Promise<void> {
   const ref = doc(db, COLLECTION, resourceId);
-  const payload: Record<string, unknown> = { ...changes };
-  
+  const payload: DocumentData = { ...changes };
+
   if (changes.available_from) {
     payload.available_from = new Date(changes.available_from);
   }
   if (changes.available_until) {
     payload.available_until = new Date(changes.available_until);
   }
-  
+
   payload.updated_at = serverTimestamp();
-  
-  await updateDoc(ref, payload);
+
+  await updateDoc(ref, payload as any);
 }
 
 export async function analyzeResourceListing(

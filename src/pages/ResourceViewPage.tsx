@@ -16,6 +16,7 @@ export default function ResourceViewPage() {
   const [resource, setResource] = useState<Resource | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [showInterestForm, setShowInterestForm] = useState(false);
   const [formData, setFormData] = useState({
     message: '',
@@ -48,11 +49,13 @@ export default function ResourceViewPage() {
   const handleSubmitInterest = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setError(null);
 
     try {
       // TODO: Implement request/interest functionality in Module 4
       // For now, just show a success message
-      Alert.success = true;
+      setSuccessMessage('Your interest has been sent successfully.');
+      setShowInterestForm(false);
       setTimeout(() => {
         navigate('/receiver/dashboard');
       }, 2000);
@@ -80,6 +83,9 @@ export default function ResourceViewPage() {
         </button>
 
         {error && <Alert type="error" message={error} className="mb-6" />}
+        {successMessage && (
+          <Alert type="success" message={successMessage} className="mb-6" />
+        )}
 
         {!loading && resource && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
