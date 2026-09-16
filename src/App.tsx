@@ -89,7 +89,7 @@ function AppRoutes() {
       <Route
         path="/provider/listings/:id"
         element={
-          <ProtectedRoute roles={['provider']}>
+          <ProtectedRoute roles={['provider', 'admin']}>
             <ResourceDetailsPage />
           </ProtectedRoute>
         }
@@ -97,7 +97,7 @@ function AppRoutes() {
       <Route
         path="/provider/listings/:id/edit"
         element={
-          <ProtectedRoute roles={['provider']}>
+          <ProtectedRoute roles={['provider', 'admin']}>
             <ResourceDetailsPage />
           </ProtectedRoute>
         }

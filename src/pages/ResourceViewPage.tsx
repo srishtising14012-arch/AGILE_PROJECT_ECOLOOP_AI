@@ -33,6 +33,8 @@ export default function ResourceViewPage() {
           setError('Resource not found');
         } else if (data.status !== 'AVAILABLE') {
           setError('This resource is no longer available');
+        } else if (data.verification?.status !== 'VERIFIED') {
+          setError('This resource is awaiting verification and cannot enter the matching flow yet.');
         } else {
           setResource(data);
         }

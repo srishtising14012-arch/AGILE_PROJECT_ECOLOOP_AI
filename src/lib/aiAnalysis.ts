@@ -1,4 +1,13 @@
 export type AiConfidenceStatus = 'high' | 'medium' | 'low';
+export type VerificationDecision = 'CONFIRMED' | 'CORRECTED' | 'REJECTED';
+export type ResourceVerificationStatus =
+  | 'AI_PENDING'
+  | 'AI_CLASSIFIED'
+  | 'AWAITING_VERIFICATION'
+  | 'VERIFIED'
+  | 'CORRECTION_REQUIRED'
+  | 'USER_CORRECTED'
+  | 'REJECTED';
 
 export interface ResourceAiInput {
   title?: string;
@@ -134,6 +143,129 @@ export function getConfidenceStatus(confidence: number): AiConfidenceStatus {
   if (confidence >= 0.85) return 'high';
   if (confidence >= 0.6) return 'medium';
   return 'low';
+}
+
+export function getVerificationStatus(confidence: number): ResourceVerificationStatus {
+  if (Number.isNaN(confidence)) return 'AI_PENDING';
+  if (confidence >= 0.85) return 'AI_CLASSIFIED';
+  return 'AWAITING_VERIFICATION';
+}
+
+export function getVerificationStatusLabel(status?: ResourceVerificationStatus | null): string {
+  switch (status) {
+    case 'AI_PENDING':
+      return 'Pending AI';
+    case 'AI_CLASSIFIED':
+      return 'AI Classified';
+    case 'AWAITING_VERIFICATION':
+      return 'Awaiting Verification';
+    case 'VERIFIED':
+      return 'Verified';
+    case 'CORRECTION_REQUIRED':
+      return 'Correction Required';
+    case 'USER_CORRECTED':
+      return 'Corrected by User';
+    case 'REJECTED':
+      return 'Rejected';
+    default:
+      return 'Unverified';
+  }
+}
+
+export function getVerificationStatusClasses(status?: ResourceVerificationStatus | null): string {
+  switch (status) {
+    case 'VERIFIED':
+      return 'bg-emerald-100 text-emerald-800';
+    case 'REJECTED':
+      return 'bg-red-100 text-red-800';
+    case 'USER_CORRECTED':
+    case 'CORRECTION_REQUIRED':
+      return 'bg-amber-100 text-amber-800';
+    case 'AWAITING_VERIFICATION':
+    case 'AI_CLASSIFIED':
+      return 'bg-blue-100 text-blue-800';
+    case 'AI_PENDING':
+      return 'bg-slate-100 text-slate-700';
+    default:
+      return 'bg-orange-100 text-orange-800';
+  }
+}
+
+export function buildFinalReviewSummary(input: {
+  resourceTitle: string;
+  quantity: number;
+  unit: string;
+  city: string;
+  area?: string | null;
+  availableFrom?: string | null;
+  availableUntil?: string | null;
+  aiMaterial?: string | null;
+  aiCategory?: string | null;
+  aiCondition?: string | null;
+  aiAction?: string | null;
+  confidence?: number | null;
+}) {
+  return {
+    resourceTitle: input.resourceTitle || 'Untitled resource',
+    quantity: `${input.quantity} ${input.unit || 'units'}`,
+    location: [input.city, input.area].filter(Boolean).join(', ') || 'Not specified',
+    availability: input.availableFrom && input.availableUntil
+      ? `${new Date(input.availableFrom).toLocaleDateString()} – ${new Date(input.availableUntil).toLocaleDateString()}`
+      : 'Not specified',
+    aiMaterial: input.aiMaterial ?? 'Not available',
+    aiCategory: input.aiCategory ?? 'Not available',
+    aiCondition: input.aiCondition ?? 'Not available',
+    aiAction: input.aiAction ?? 'Not available',
+    confidencePercent: Math.round((input.confidence ?? 0) * 100),
+  };
+}
+
+export function resolveVerificationOutcome(input: {
+  userDecision: VerificationDecision;
+  confidence: number;
+  aiMaterial?: string | null;
+  aiCategory?: string | null;
+  aiCondition?: string | null;
+  aiAction?: string | null;
+  userMaterial?: string | null;
+  userCategory?: string | null;
+  userCondition?: string | null;
+  userAction?: string | null;
+}) {
+  const finalMaterial = input.userDecision === 'CORRECTED'
+    ? (input.userMaterial ?? input.aiMaterial ?? 'Other')
+    : (input.aiMaterial ?? input.userMaterial ?? 'Other');
+  const finalCategory = input.userDecision === 'CORRECTED'
+    ? (input.userCategory ?? input.aiCategory ?? finalMaterial)
+    : (input.aiCategory ?? input.userCategory ?? finalMaterial);
+  const finalCondition = input.userDecision === 'CORRECTED'
+    ? (input.userCondition ?? input.aiCondition ?? 'Reusable')
+    : (input.aiCondition ?? input.userCondition ?? 'Reusable');
+  const finalAction = input.userDecision === 'CORRECTED'
+    ? (input.userAction ?? input.aiAction ?? 'Reuse')
+    : (input.aiAction ?? input.userAction ?? 'Reuse');
+
+  return {
+    status: 'VERIFIED' as const,
+    userDecision: input.userDecision,
+    aiMaterial: input.aiMaterial ?? null,
+    aiCategory: input.aiCategory ?? null,
+    aiCondition: input.aiCondition ?? null,
+    aiAction: input.aiAction ?? null,
+    finalMaterial,
+    finalCategory,
+    finalCondition,
+    finalAction,
+    correction:
+      input.userDecision === 'CORRECTED'
+        ? {
+            material: finalMaterial,
+            category: finalCategory,
+            condition: finalCondition,
+            recommendedAction: finalAction,
+          }
+        : null,
+  };
 }
 
 export function analyzeResourceWithAi(input: ResourceAiInput): ResourceAiAnalysis {

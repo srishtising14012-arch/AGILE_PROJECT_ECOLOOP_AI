@@ -91,6 +91,33 @@ export type ResourceStatus =
   | 'CANCELLED'
   | 'EXPIRED';
 
+export type VerificationDecision = 'CONFIRMED' | 'CORRECTED' | 'REJECTED';
+
+export type ResourceVerificationStatus =
+  | 'AI_PENDING'
+  | 'AI_CLASSIFIED'
+  | 'AWAITING_VERIFICATION'
+  | 'VERIFIED'
+  | 'CORRECTION_REQUIRED'
+  | 'USER_CORRECTED'
+  | 'REJECTED';
+
+export interface ResourceVerificationCorrection {
+  material?: string;
+  category?: string;
+  condition?: string;
+  recommendedAction?: string;
+}
+
+export interface ResourceVerification {
+  status: ResourceVerificationStatus;
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+  userDecision?: VerificationDecision | null;
+  correction?: ResourceVerificationCorrection | null;
+  correctionReason?: string | null;
+}
+
 export interface CreateResourceData {
   title: string;
   category: ResourceCategory;
@@ -147,4 +174,5 @@ export interface Resource {
   ai_analysis?: ResourceAiAnalysis | null;
   ai_confirmed?: boolean;
   ai_feedback?: ResourceAiFeedback | null;
+  verification?: ResourceVerification | null;
 }

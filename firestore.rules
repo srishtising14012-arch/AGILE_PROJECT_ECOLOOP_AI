@@ -34,14 +34,36 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.provider_id == request.auth.uid;
 
-      // Only the resource owner can update
-      allow update: if request.auth != null
-        && request.auth.uid == resource.data.provider_id;
+      // Only the resource owner or an admin can update
+      allow update: if request.auth != null && (
+        request.auth.uid == resource.data.provider_id ||
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+      );
 
       // Only the resource owner can delete, and only if DRAFT or AVAILABLE
       allow delete: if request.auth != null
         && request.auth.uid == resource.data.provider_id
         && resource.data.status in ['DRAFT', 'AVAILABLE'];
+    }
+
+    // Verification history — audit trail for AI predictions and provider corrections
+    match /verification_history/{historyId} {
+      allow read: if request.auth != null && (
+        request.auth.uid == resource.data.providerId ||
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+      );
+      allow create: if request.auth != null
+        && (
+          request.resource.data.providerId == request.auth.uid ||
+          (
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin' &&
+            get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.provider_id == request.resource.data.providerId
+          )
+        );
+      allow update, delete: if request.auth != null && (
+        resource.data.providerId == request.auth.uid ||
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+      );
     }
 
     // Deny everything else by default

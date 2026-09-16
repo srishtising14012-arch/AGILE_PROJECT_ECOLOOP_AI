@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getProviderResources } from '@/lib/resourceService';
+import { getVerificationStatusClasses, getVerificationStatusLabel } from '@/lib/aiAnalysis';
 import type { Resource } from '@/lib/types';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -62,6 +63,17 @@ export default function MyListingsPage() {
       ? listings
       : listings.filter((l) => l.status === filterStatus);
 
+  const verificationFilters = ['ALL', 'VERIFIED', 'UNVERIFIED'];
+  const [verificationFilter, setVerificationFilter] = useState<string>('ALL');
+
+  const filteredByVerification =
+    verificationFilter === 'ALL'
+      ? filteredListings
+      : filteredListings.filter((listing) => {
+          const isVerified = listing.verification?.status === 'VERIFIED';
+          return verificationFilter === 'VERIFIED' ? isVerified : !isVerified;
+        });
+
   const statuses = [
     'ALL',
     'DRAFT',
@@ -70,6 +82,10 @@ export default function MyListingsPage() {
     'COLLECTED',
     'COMPLETED',
   ];
+
+  const awaitingVerificationCount = listings.filter(
+    (listing) => listing.verification?.status !== 'VERIFIED'
+  ).length;
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8">
@@ -90,6 +106,11 @@ export default function MyListingsPage() {
             <p className="text-gray-600 mt-2">
               {listings.length} total listing{listings.length !== 1 ? 's' : ''}
             </p>
+            {awaitingVerificationCount > 0 && (
+              <p className="text-amber-700 mt-2 font-medium">
+                ⚠️ {awaitingVerificationCount} resource{awaitingVerificationCount !== 1 ? 's' : ''} awaiting verification
+              </p>
+            )}
           </div>
           <Button
             onClick={() => navigate('/provider/list-resource')}
@@ -120,8 +141,24 @@ export default function MyListingsPage() {
               ))}
             </div>
 
+            <div className="mb-6 flex flex-wrap gap-2">
+              {verificationFilters.map((option) => (
+                <button
+                  key={option}
+                  onClick={() => setVerificationFilter(option)}
+                  className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+                    verificationFilter === option
+                      ? 'bg-amber-500 text-white'
+                      : 'bg-white text-gray-700 border border-gray-300 hover:border-gray-400'
+                  }`}
+                >
+                  {option === 'UNVERIFIED' ? 'Unverified' : option}
+                </button>
+              ))}
+            </div>
+
             {/* Listings */}
-            {filteredListings.length === 0 ? (
+            {filteredByVerification.length === 0 ? (
               <Card className="p-12 text-center">
                 <p className="text-gray-500 mb-4">
                   {filterStatus === 'ALL'
@@ -137,7 +174,7 @@ export default function MyListingsPage() {
               </Card>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredListings.map((listing) => (
+                {filteredByVerification.map((listing) => (
                   <Card
                     key={listing.id}
                     className="p-6 hover:shadow-lg transition-shadow cursor-pointer"
@@ -192,6 +229,14 @@ export default function MyListingsPage() {
                     </div>
 
                     <div className="border-t pt-4">
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium uppercase tracking-wide text-gray-500">Verification</span>
+                        <span
+                          className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${getVerificationStatusClasses(listing.verification?.status ?? null)}`}
+                        >
+                          {getVerificationStatusLabel(listing.verification?.status ?? null)}
+                        </span>
+                      </div>
                       <p className="text-sm text-gray-600 line-clamp-2 mb-4">
                         {listing.description || 'No description provided'}
                       </p>

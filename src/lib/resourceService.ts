@@ -1,4 +1,5 @@
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
@@ -14,13 +15,17 @@ import {
   type QueryConstraint,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { analyzeResourceWithAi } from '@/lib/aiAnalysis';
+import {
+  analyzeResourceWithAi,
+  getVerificationStatus,
+} from '@/lib/aiAnalysis';
 import type {
   Resource,
   CreateResourceData,
   ResourceStatus,
   ResourceAiAnalysis,
   ResourceAiFeedback,
+  ResourceVerification,
 } from '@/lib/types';
 
 const COLLECTION = 'resources';
@@ -55,6 +60,7 @@ function toResource(id: string, data: DocumentData): Resource {
     ai_analysis: data.ai_analysis ?? null,
     ai_confirmed: data.ai_confirmed ?? false,
     ai_feedback: data.ai_feedback ?? null,
+    verification: data.verification ?? null,
   };
 }
 
@@ -141,7 +147,12 @@ export async function getAvailableResources(filters?: {
   
   const q = query(collection(db, COLLECTION), ...constraints);
   const snap = await getDocs(q);
-  return snap.docs.map((doc) => toResource(doc.id, doc.data()));
+  return snap.docs
+    .map((doc) => toResource(doc.id, doc.data()))
+    .filter((resource) => {
+      const verification = resource.verification ?? null;
+      return verification?.status === 'VERIFIED' || !verification;
+    });
 }
 
 /**
@@ -157,6 +168,7 @@ export async function updateResource(
       ai_analysis?: ResourceAiAnalysis | null;
       ai_confirmed?: boolean;
       ai_feedback?: ResourceAiFeedback | null;
+      verification?: ResourceVerification | null;
     }
   >
 ): Promise<void> {
@@ -189,6 +201,14 @@ export async function analyzeResourceListing(
   await updateResource(resourceId, {
     ai_analysis: analysis,
     ai_confirmed: false,
+    verification: {
+      status: getVerificationStatus(analysis.confidence),
+      verifiedBy: null,
+      verifiedAt: null,
+      userDecision: null,
+      correction: null,
+      correctionReason: null,
+    },
   });
 
   return analysis;
@@ -204,6 +224,38 @@ export async function saveAiFeedback(
     ai_confirmed: feedback.wasCorrect,
     updated_at: serverTimestamp(),
   });
+}
+
+export async function saveVerification(
+  resourceId: string,
+  verification: ResourceVerification,
+  providerId?: string
+): Promise<void> {
+  const ref = doc(db, COLLECTION, resourceId);
+  const resourceSnap = await getDoc(ref);
+  const resourceData = resourceSnap.exists() ? resourceSnap.data() : null;
+
+  await updateDoc(ref, {
+    verification,
+    updated_at: serverTimestamp(),
+  });
+
+  if (resourceData) {
+    const historyRef = collection(db, 'verification_history');
+    await addDoc(historyRef, {
+      resourceId,
+      resourceTitle: resourceData.title ?? null,
+      providerId: providerId ?? resourceData.provider_id ?? null,
+      aiPrediction: resourceData.ai_analysis ?? null,
+      aiResult: resourceData.ai_analysis?.material ?? null,
+      userDecision: verification.userDecision ?? null,
+      decision: verification.userDecision ?? null,
+      correction: verification.correction ?? null,
+      correctionReason: verification.correctionReason ?? null,
+      verifiedAt: verification.verifiedAt ?? new Date().toISOString(),
+      createdAt: serverTimestamp(),
+    });
+  }
 }
 
 /**
