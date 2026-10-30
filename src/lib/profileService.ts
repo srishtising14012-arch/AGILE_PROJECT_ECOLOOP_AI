@@ -3,11 +3,13 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  runTransaction,
   serverTimestamp,
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Profile, SignUpData } from '@/lib/types';
+import { normalizeRoles, type ParticipantRole } from '@/lib/roles';
 
 const COLLECTION = 'profiles';
 
@@ -27,10 +29,12 @@ function toProfile(id: string, data: DocumentData): Profile {
     city: data.city ?? null,
     account_type: data.account_type ?? 'individual',
     role: data.role ?? 'receiver',
+    roles: normalizeRoles(data.role, data.roles),
     organization_name: data.organization_name ?? null,
     organization_type: data.organization_type ?? null,
     address: data.address ?? null,
     avatar_url: data.avatar_url ?? null,
+    timeZone: data.timeZone ?? 'UTC',
     status: data.status ?? 'active',
     eco_points: data.eco_points ?? 0,
     resources_recovered: data.resources_recovered ?? 0,
@@ -48,11 +52,13 @@ export async function createProfile(uid: string, data: SignUpData): Promise<Prof
     phone: data.phone || null,
     city: data.city || null,
     account_type: data.account_type,
+    roles: data.roles,
     role: data.role,
     organization_name: data.organization_name || null,
     organization_type: data.organization_type || null,
     address: data.address || null,
     avatar_url: null,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     status: 'active',
     eco_points: 0,
     resources_recovered: 0,
@@ -69,7 +75,42 @@ export async function getProfile(uid: string): Promise<Profile | null> {
   const ref = doc(db, COLLECTION, uid);
   const snap = await getDoc(ref);
   if (!snap.exists()) return null;
-  return toProfile(uid, snap.data());
+  const data = snap.data();
+  const profile = toProfile(uid, data);
+  const migratedData = { ...data };
+  const migrations: DocumentData = {};
+  if (
+    !Array.isArray(data.roles) &&
+    (data.role === 'provider' || data.role === 'receiver')
+  ) {
+    migrations.roles = profile.roles;
+    migratedData.roles = profile.roles;
+  }
+  if (typeof data.timeZone !== 'string' || !data.timeZone) {
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    migrations.timeZone = timeZone;
+    migratedData.timeZone = timeZone;
+  }
+  if (Object.keys(migrations).length > 0) {
+    await updateDoc(ref, { ...migrations, updated_at: serverTimestamp() });
+  }
+  return toProfile(uid, migratedData);
+}
+
+export async function addParticipantRole(uid: string, role: ParticipantRole): Promise<void> {
+  const ref = doc(db, COLLECTION, uid);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists()) throw new Error('Your account profile could not be loaded.');
+    const data = snap.data();
+    if (data.role === 'admin') throw new Error('Admin accounts cannot enable participant modes.');
+    const roles = normalizeRoles(data.role, data.roles)
+      .filter((value): value is ParticipantRole => value === 'provider' || value === 'receiver');
+    transaction.update(ref, {
+      roles: [...new Set([...roles, role])],
+      updated_at: serverTimestamp(),
+    });
+  });
 }
 
 export async function updateProfile(

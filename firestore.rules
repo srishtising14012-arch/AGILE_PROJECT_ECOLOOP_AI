@@ -1,16 +1,101 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isVITGoogleStudent() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('(?i)^[^@]+@(vitstudent\\.ac\\.in|student\\.vit\\.ac\\.in)$')
+        && exists(/databases/$(database)/documents/vit_campus_members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/vit_campus_members/$(request.auth.uid)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/vit_campus_members/$(request.auth.uid)).data.eligible == true;
+    }
+
+    function validVITCampusListing(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'condition', 'quantity', 'description',
+          'exchangeType', 'hostelBlock', 'availableFrom', 'availableUntil',
+          'expiresAt', 'status', 'imageDataUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'condition', 'quantity', 'description',
+          'exchangeType', 'hostelBlock', 'availableFrom', 'availableUntil',
+          'expiresAt', 'status', 'imageDataUrl', 'price', 'borrowDays',
+          'exchangeDetails', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 90
+        && data.category in [
+          'Books & stationery', 'Clothing', 'Electronics', 'Furniture',
+          'Kitchen & dining', 'Sports & outdoors', 'Home essentials', 'Other'
+        ]
+        && data.condition in ['New', 'Like new', 'Good', 'Fair']
+        && data.quantity is int
+        && data.quantity >= 1
+        && data.quantity <= 100
+        && data.description is string
+        && data.description.size() >= 5
+        && data.description.size() <= 1200
+        && data.exchangeType in ['Giveaway', 'Borrow', 'Exchange', 'Sale']
+        && data.hostelBlock in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'J', 'S']
+        && data.availableFrom is timestamp
+        && data.availableUntil is timestamp
+        && data.availableFrom < data.availableUntil
+        && data.expiresAt is timestamp
+        && data.expiresAt > request.time
+        && data.expiresAt <= data.availableUntil
+        && data.status == 'ACTIVE'
+        && (
+          data.imageDataUrl == null ||
+          (
+            data.imageDataUrl is string &&
+            data.imageDataUrl.size() <= 700000 &&
+            data.imageDataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        )
+        && (
+          (data.exchangeType == 'Sale' && data.price is number && data.price > 0) ||
+          (data.exchangeType != 'Sale' && (!('price' in data) || data.price == null))
+        )
+        && (
+          (data.exchangeType == 'Borrow' && data.borrowDays is int && data.borrowDays >= 1 && data.borrowDays <= 90) ||
+          (data.exchangeType != 'Borrow' && (!('borrowDays' in data) || data.borrowDays == null))
+        )
+        && (!('exchangeDetails' in data) ||
+          (data.exchangeDetails is string && data.exchangeDetails.size() <= 300));
+    }
+
+    function hasRole(userId, role) {
+      let profile = get(/databases/$(database)/documents/profiles/$(userId)).data;
+      return profile.role != 'admin' && (
+        profile.role == role ||
+        ('roles' in profile && profile.roles is list && role in profile.roles)
+      );
+    }
+
+    function isAdmin(userId) {
+      return get(/databases/$(database)/documents/profiles/$(userId)).data.role == 'admin';
+    }
 
     // Profiles collection — one document per user, keyed by auth uid
     match /profiles/{userId} {
-      // A user can read their own profile
-      allow read: if request.auth != null && request.auth.uid == userId;
+      // Authenticated users can read profiles so receiver discovery can verify provider status
+      allow read: if request.auth != null;
 
       // A user can create their own profile (during registration)
       allow create: if request.auth != null && request.auth.uid == userId
         && request.resource.data.role in ['provider', 'receiver']
-        && request.resource.data.status == 'active';
+        && request.resource.data.roles is list
+        && request.resource.data.roles.size() > 0
+        && request.resource.data.roles.hasOnly(['provider', 'receiver'])
+        && request.resource.data.role in request.resource.data.roles
+        && request.resource.data.status == 'active'
+        && request.resource.data.eco_points == 0
+        && request.resource.data.resources_recovered == 0
+        && request.resource.data.successful_exchanges == 0
+        && !('leaderboardOptIn' in request.resource.data)
+        && !('leaderboardDisplayName' in request.resource.data);
 
       // A user can update only their own profile
       allow update: if request.auth != null && request.auth.uid == userId
@@ -19,7 +104,33 @@ service cloud.firestore {
         && request.resource.data.status == resource.data.status
         && request.resource.data.eco_points == resource.data.eco_points
         && request.resource.data.resources_recovered == resource.data.resources_recovered
-        && request.resource.data.successful_exchanges == resource.data.successful_exchanges;
+        && request.resource.data.successful_exchanges == resource.data.successful_exchanges
+        && (
+          (!('leaderboardOptIn' in resource.data) && !('leaderboardOptIn' in request.resource.data)) ||
+          (
+            'leaderboardOptIn' in resource.data &&
+            'leaderboardOptIn' in request.resource.data &&
+            request.resource.data.leaderboardOptIn == resource.data.leaderboardOptIn
+          )
+        )
+        && (
+          (!('leaderboardDisplayName' in resource.data) && !('leaderboardDisplayName' in request.resource.data)) ||
+          (
+            'leaderboardDisplayName' in resource.data &&
+            'leaderboardDisplayName' in request.resource.data &&
+            request.resource.data.leaderboardDisplayName == resource.data.leaderboardDisplayName
+          )
+        )
+        && (
+          !('roles' in request.resource.data) ||
+          (
+            resource.data.role != 'admin' &&
+            request.resource.data.roles is list &&
+            request.resource.data.roles.size() > 0 &&
+            resource.data.role in request.resource.data.roles &&
+            request.resource.data.roles.hasOnly(['provider', 'receiver'])
+          )
+        );
 
       // A user can delete only their own profile
       allow delete: if request.auth != null && request.auth.uid == userId;
@@ -27,43 +138,665 @@ service cloud.firestore {
 
     // Resources collection — listings created by providers
     match /resources/{resourceId} {
+      function validProviderVerification() {
+        let verification = request.resource.data.verification;
+        return request.auth.uid == resource.data.provider_id
+          && hasRole(request.auth.uid, 'provider')
+          && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+          && (!('verification' in resource.data) || resource.data.verification == null || resource.data.verification.status != 'VERIFIED')
+          && verification is map
+          && verification.verifiedBy == request.auth.uid
+          && (
+            (
+              verification.status == 'VERIFIED' &&
+              verification.userDecision in ['CONFIRMED', 'CORRECTED'] &&
+              verification.verifiedAt is timestamp &&
+              resource.data.location_confirmed == true &&
+              exists(/databases/$(database)/documents/resource_private_locations/$(resourceId)) &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.confirmed == true &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.address is string &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.address.size() > 0 &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.latitude is number &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.latitude >= -90 &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.latitude <= 90 &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.longitude is number &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.longitude >= -180 &&
+              get(/databases/$(database)/documents/resource_private_locations/$(resourceId)).data.longitude <= 180
+            ) ||
+            (
+              verification.status == 'REJECTED' &&
+              verification.userDecision == 'REJECTED' &&
+              verification.verifiedAt == null
+            )
+          )
+          && (
+            verification.correction == null ||
+            (
+              verification.correction is map &&
+              verification.correction.keys().hasOnly(['material', 'category', 'condition', 'recommendedAction'])
+            )
+          )
+          && (
+            verification.correctionReason == null ||
+            (
+              verification.correctionReason is string &&
+              verification.correctionReason.size() <= 500
+            )
+          );
+      }
+
+      function validPendingAiVerification() {
+        let verification = request.resource.data.verification;
+        return request.auth.uid == resource.data.provider_id
+          && hasRole(request.auth.uid, 'provider')
+          && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+          && (!('verification' in resource.data) || resource.data.verification == null || resource.data.verification.status != 'VERIFIED')
+          && verification is map
+          && verification.status in [
+            'AI_PENDING',
+            'AI_CLASSIFIED',
+            'AWAITING_VERIFICATION',
+            'CORRECTION_REQUIRED',
+            'USER_CORRECTED',
+            'PENDING',
+            'CONFIRMATION_REQUIRED',
+            'RECHECK_REQUIRED'
+          ]
+          && verification.verifiedBy == null
+          && verification.verifiedAt == null
+          && (
+            verification.userDecision == null ||
+            verification.userDecision in ['CONFIRMED', 'CORRECTED', 'REJECTED']
+          )
+          && (
+            verification.correction == null ||
+            (
+              verification.correction is map &&
+              verification.correction.keys().hasOnly(['material', 'category', 'condition', 'recommendedAction'])
+            )
+          )
+          && (
+            verification.correctionReason == null ||
+            (
+              verification.correctionReason is string &&
+              verification.correctionReason.size() <= 500
+            )
+          );
+      }
+
+      function validPublicLocation(data) {
+        return !('location_confirmed' in data) ||
+          (
+            data.location_confirmed == false &&
+            data.latitude == null &&
+            data.longitude == null
+          ) ||
+          (
+            data.location_confirmed == true &&
+            data.address is string &&
+            data.address.size() > 0 &&
+            data.address.size() <= 500 &&
+            data.latitude is number &&
+            data.latitude >= -90 &&
+            data.latitude <= 90 &&
+            data.longitude is number &&
+            data.longitude >= -180 &&
+            data.longitude <= 180
+          );
+      }
+
       // All authenticated users can read resources
       allow read: if request.auth != null;
 
+      function acceptedPickupReceiver() {
+        let requestId = resourceId + '__' + request.auth.uid;
+        let matchId = resourceId + '__' + request.auth.uid;
+        return request.auth != null
+          && hasRole(request.auth.uid, 'receiver')
+          && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+          && (
+            (
+              exists(/databases/$(database)/documents/resource_requests/$(requestId))
+              && get(/databases/$(database)/documents/resource_requests/$(requestId)).data.receiverId == request.auth.uid
+              && get(/databases/$(database)/documents/resource_requests/$(requestId)).data.resourceId == resourceId
+              && get(/databases/$(database)/documents/resource_requests/$(requestId)).data.status == 'ACCEPTED'
+            ) ||
+            (
+              exists(/databases/$(database)/documents/matches/$(matchId))
+              && get(/databases/$(database)/documents/matches/$(matchId)).data.receiverId == request.auth.uid
+              && get(/databases/$(database)/documents/matches/$(matchId)).data.resourceId == resourceId
+              && get(/databases/$(database)/documents/matches/$(matchId)).data.status == 'ACCEPTED'
+            )
+          );
+      }
+
+      function confirmsCollectedInTrip() {
+        let tripId = request.resource.data.pickup_trip_id;
+        return tripId is string
+          && existsAfter(/databases/$(database)/documents/pickup_trips/$(tripId))
+          && getAfter(/databases/$(database)/documents/pickup_trips/$(tripId)).data.receiverId == request.auth.uid
+          && getAfter(/databases/$(database)/documents/pickup_trips/$(tripId)).data.resourceIds.hasAny([resourceId])
+          && getAfter(/databases/$(database)/documents/pickup_trips/$(tripId)).data.collectedResourceIds.hasAny([resourceId]);
+      }
+
       // Only providers can create resources
       allow create: if request.auth != null
-        && request.resource.data.provider_id == request.auth.uid;
+        && hasRole(request.auth.uid, 'provider')
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+        && request.resource.data.provider_id == request.auth.uid
+        && (
+          !('verification' in request.resource.data) ||
+          !(request.resource.data.verification is map) ||
+          request.resource.data.verification.get('status', '') != 'VERIFIED'
+        )
+        && validPublicLocation(request.resource.data);
 
       // Only the resource owner or an admin can update
       allow update: if request.auth != null && (
-        request.auth.uid == resource.data.provider_id ||
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
-      );
+        (
+          request.auth.uid == resource.data.provider_id &&
+          hasRole(request.auth.uid, 'provider') &&
+          get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active' &&
+          request.resource.data.provider_id == resource.data.provider_id &&
+          (
+            (
+              request.resource.data.status == 'COMPLETED' &&
+              resource.data.status == 'COMPLETED'
+            ) ||
+            (
+              request.resource.data.status != 'COMPLETED' &&
+              resource.data.status != 'COMPLETED'
+            )
+          )
+        ) ||
+        (
+          acceptedPickupReceiver() &&
+          resource.data.status == 'MATCHED' &&
+          request.resource.data.status == 'COLLECTED' &&
+          request.resource.data.provider_id == resource.data.provider_id &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'updated_at', 'pickup_trip_id'
+          ]) &&
+          confirmsCollectedInTrip()
+        ) ||
+        (
+          isAdmin(request.auth.uid) &&
+          request.resource.data.provider_id == resource.data.provider_id
+        )
+      )
+        && (
+          !('verification' in request.resource.data) ||
+          request.resource.data.verification == null ||
+          (
+            request.resource.data.verification is map &&
+            (
+              isAdmin(request.auth.uid) ||
+              (
+                'verification' in resource.data &&
+                request.resource.data.verification == resource.data.verification
+              ) ||
+              validProviderVerification() ||
+              validPendingAiVerification()
+            )
+          )
+        )
+        && validPublicLocation(request.resource.data);
 
       // Only the resource owner can delete, and only if DRAFT or AVAILABLE
       allow delete: if request.auth != null
         && request.auth.uid == resource.data.provider_id
+        && hasRole(request.auth.uid, 'provider')
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
         && resource.data.status in ['DRAFT', 'AVAILABLE'];
+    }
+
+    // Exact pickup addresses are separate from broadly readable resource listings.
+    match /resource_private_locations/{resourceId} {
+      function resourceOwner() {
+        return exists(/databases/$(database)/documents/resources/$(resourceId))
+          && get(/databases/$(database)/documents/resources/$(resourceId)).data.provider_id == request.auth.uid;
+      }
+
+      function resourceOwnerAfter() {
+        return existsAfter(/databases/$(database)/documents/resources/$(resourceId))
+          && getAfter(/databases/$(database)/documents/resources/$(resourceId)).data.provider_id == request.auth.uid
+          && hasRole(request.auth.uid, 'provider')
+          && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active';
+      }
+
+      function acceptedReceiver() {
+        let requestId = resourceId + '__' + request.auth.uid;
+        return exists(/databases/$(database)/documents/resource_requests/$(requestId))
+          && get(/databases/$(database)/documents/resource_requests/$(requestId)).data.resourceId == resourceId
+          && get(/databases/$(database)/documents/resource_requests/$(requestId)).data.status == 'ACCEPTED';
+      }
+
+      function acceptedSmartMatchReceiver() {
+        let matchId = resourceId + '__' + request.auth.uid;
+        return exists(/databases/$(database)/documents/matches/$(matchId))
+          && get(/databases/$(database)/documents/matches/$(matchId)).data.resourceId == resourceId
+          && get(/databases/$(database)/documents/matches/$(matchId)).data.receiverId == request.auth.uid
+          && get(/databases/$(database)/documents/matches/$(matchId)).data.status == 'ACCEPTED';
+      }
+
+      allow read: if request.auth != null && (
+        resourceOwner() ||
+        isAdmin(request.auth.uid) ||
+        acceptedReceiver() ||
+        acceptedSmartMatchReceiver()
+      );
+      allow create, update: if request.auth != null
+        && resourceOwnerAfter()
+        && request.resource.data.keys().hasAll(['address', 'latitude', 'longitude', 'confirmed'])
+        && request.resource.data.address is string
+        && request.resource.data.address.size() > 0
+        && request.resource.data.address.size() <= 500
+        && request.resource.data.latitude is number
+        && request.resource.data.latitude >= -90
+        && request.resource.data.latitude <= 90
+        && request.resource.data.longitude is number
+        && request.resource.data.longitude >= -180
+        && request.resource.data.longitude <= 180
+        && request.resource.data.confirmed == true;
+      allow delete: if request.auth != null && resourceOwner();
+    }
+
+    // Receiver capabilities and exact receiver coordinates are private and are written only by trusted callables.
+    match /receiver_matching_profiles/{receiverId} {
+      allow read: if request.auth != null && request.auth.uid == receiverId;
+      allow create, update, delete: if false;
+    }
+
+    // Match snapshots are immutable from clients; callable functions enforce participant and workflow rules.
+    match /matches/{matchId} {
+      allow read: if request.auth != null && (
+        request.auth.uid == resource.data.providerId ||
+        request.auth.uid == resource.data.receiverId ||
+        isAdmin(request.auth.uid)
+      );
+      allow create, update, delete: if false;
+    }
+
+    match /match_feedback/{feedbackId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create, update, delete: if false;
+    }
+
+    // These records are internal concurrency controls and must never be client-readable or writable.
+    match /resource_match_locks/{resourceId} {
+      allow read, write: if false;
+    }
+
+    // Pickup trip addresses and geometry are private to the owning active receiver.
+    match /pickup_trips/{tripId} {
+      function validPickupTrip(data) {
+        return data.keys().hasAll([
+            'id', 'receiverId', 'status', 'startingLocation', 'returnToStart',
+            'departureTime', 'vehicleCapacity', 'vehicleCapacityUnit',
+            'stopServiceMinutes', 'stops', 'resourceIds', 'routeGeometry',
+            'collectedResourceIds',
+            'totalDistanceMeters', 'plannedDistanceMeters', 'totalDurationSeconds',
+            'constraintIssues', 'routingProvider', 'routingProfile', 'revision',
+            'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'id', 'receiverId', 'status', 'startingLocation', 'returnToStart',
+            'departureTime', 'vehicleCapacity', 'vehicleCapacityUnit',
+            'stopServiceMinutes', 'stops', 'resourceIds', 'routeGeometry',
+            'collectedResourceIds',
+            'totalDistanceMeters', 'plannedDistanceMeters', 'totalDurationSeconds',
+            'constraintIssues', 'routingProvider', 'routingProfile', 'revision',
+            'createdAt', 'updatedAt', 'completedAt'
+          ])
+          && data.id == tripId
+          && data.receiverId == request.auth.uid
+          && data.status in ['ACTIVE', 'COMPLETED', 'CANCELLED']
+          && data.startingLocation is map
+          && data.startingLocation.keys().hasOnly(['address', 'latitude', 'longitude'])
+          && data.startingLocation.address is string
+          && data.startingLocation.address.size() > 0
+          && data.startingLocation.address.size() <= 500
+          && data.startingLocation.latitude is number
+          && data.startingLocation.latitude >= -90
+          && data.startingLocation.latitude <= 90
+          && data.startingLocation.longitude is number
+          && data.startingLocation.longitude >= -180
+          && data.startingLocation.longitude <= 180
+          && data.returnToStart is bool
+          && data.departureTime is string
+          && (data.vehicleCapacity == null || data.vehicleCapacity is number)
+          && (data.vehicleCapacityUnit == null || data.vehicleCapacityUnit is string)
+          && data.stopServiceMinutes is int
+          && data.stopServiceMinutes >= 0
+          && data.stopServiceMinutes <= 240
+          && data.stops is list
+          && data.stops.size() > 0
+          && data.stops.size() <= 20
+          && data.resourceIds is list
+          && data.resourceIds.size() == data.stops.size()
+          && data.collectedResourceIds is list
+          && data.collectedResourceIds.size() <= data.resourceIds.size()
+          && data.routeGeometry is map
+          && data.routeGeometry.type == 'LineString'
+          && data.routeGeometry.coordinates is list
+          && data.routeGeometry.coordinates.size() >= 2
+          && data.routeGeometry.coordinates.size() <= 22
+          && data.totalDistanceMeters is number
+          && data.totalDistanceMeters >= 0
+          && data.plannedDistanceMeters is number
+          && data.plannedDistanceMeters >= 0
+          && data.totalDurationSeconds is number
+          && data.totalDurationSeconds >= 0
+          && data.constraintIssues is list
+          && data.constraintIssues.size() <= 100
+          && data.routingProvider == 'straight-line estimate'
+          && data.routingProfile == 'haversine'
+          && data.revision is int
+          && data.revision >= 1
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      function activeReceiver() {
+        return request.auth != null
+          && hasRole(request.auth.uid, 'receiver')
+          && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active';
+      }
+
+      function legacyCollectedTripMigrationOnly() {
+        return resource.data.status in ['COMPLETED', 'CANCELLED']
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'collectedResourceIds', 'revision', 'updatedAt'
+          ])
+          && request.resource.data.collectedResourceIds is list
+          && request.resource.data.revision == resource.data.revision + 1;
+      }
+
+      allow read: if request.auth != null
+        && request.auth.uid == resource.data.receiverId;
+      allow create: if activeReceiver()
+        && validPickupTrip(request.resource.data);
+      allow update: if activeReceiver()
+        && request.auth.uid == resource.data.receiverId
+        && (
+          (
+            resource.data.status == 'ACTIVE'
+            && validPickupTrip(request.resource.data)
+            && request.resource.data.receiverId == resource.data.receiverId
+            && request.resource.data.id == resource.data.id
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'status', 'startingLocation', 'returnToStart', 'departureTime',
+              'vehicleCapacity', 'vehicleCapacityUnit', 'stopServiceMinutes',
+              'stops', 'resourceIds', 'routeGeometry', 'totalDistanceMeters',
+              'collectedResourceIds',
+              'plannedDistanceMeters', 'totalDurationSeconds', 'constraintIssues',
+              'routingProvider', 'routingProfile', 'revision', 'updatedAt',
+              'completedAt'
+            ])
+          )
+          || legacyCollectedTripMigrationOnly()
+        );
+      allow delete: if false;
     }
 
     // Verification history — audit trail for AI predictions and provider corrections
     match /verification_history/{historyId} {
+      function resourceVerificationMatchesAfter() {
+        let resourceAfter = getAfter(
+          /databases/$(database)/documents/resources/$(request.resource.data.resourceId)
+        ).data;
+        return existsAfter(
+            /databases/$(database)/documents/resources/$(request.resource.data.resourceId)
+          )
+          && resourceAfter.provider_id == request.auth.uid
+          && resourceAfter.verification.verifiedBy == request.auth.uid
+          && resourceAfter.verification.userDecision == request.resource.data.userDecision
+          && resourceAfter.verification.verifiedAt == request.resource.data.verifiedAt
+          && (
+            (
+              resourceAfter.verification.status == 'VERIFIED' &&
+              request.resource.data.userDecision in ['CONFIRMED', 'CORRECTED']
+            ) ||
+            (
+              resourceAfter.verification.status == 'REJECTED' &&
+              request.resource.data.userDecision == 'REJECTED'
+            )
+          );
+      }
+
       allow read: if request.auth != null && (
         request.auth.uid == resource.data.providerId ||
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+        isAdmin(request.auth.uid)
       );
       allow create: if request.auth != null
         && (
-          request.resource.data.providerId == request.auth.uid ||
           (
-            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin' &&
+            request.resource.data.providerId == request.auth.uid &&
+            hasRole(request.auth.uid, 'provider') &&
+            get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active' &&
+            request.resource.data.resourceId is string &&
+            request.resource.data.userDecision in ['CONFIRMED', 'CORRECTED', 'REJECTED'] &&
+            resourceVerificationMatchesAfter()
+          ) ||
+          (
+            isAdmin(request.auth.uid) &&
             get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.provider_id == request.resource.data.providerId
           )
         );
       allow update, delete: if request.auth != null && (
-        resource.data.providerId == request.auth.uid ||
-        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role == 'admin'
+        (
+          resource.data.providerId == request.auth.uid &&
+          hasRole(request.auth.uid, 'provider') &&
+          get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+        ) ||
+        isAdmin(request.auth.uid)
       );
+    }
+
+    // Resource requests are readable by the receiver and the listing provider.
+    match /resource_requests/{requestId} {
+      allow read: if request.auth != null
+        && (
+          resource == null ||
+          request.auth.uid == resource.data.receiverId ||
+          request.auth.uid == resource.data.providerId ||
+          isAdmin(request.auth.uid)
+        );
+
+      allow create: if request.auth != null
+        && request.auth.uid == request.resource.data.receiverId
+        && (
+          hasRole(request.auth.uid, 'receiver') ||
+          get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role != 'admin'
+        )
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+        && request.resource.data.receiverId != request.resource.data.providerId
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.keys().hasAll([
+          'resourceId', 'resourceTitle', 'providerId', 'receiverId',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'resourceId', 'resourceTitle', 'providerId', 'receiverId',
+          'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.resourceId is string
+        && request.resource.data.providerId is string
+        && request.resource.data.resourceTitle is string
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 2000
+        && exists(/databases/$(database)/documents/resources/$(request.resource.data.resourceId))
+        && !exists(/databases/$(database)/documents/resource_match_locks/$(request.resource.data.resourceId))
+        && get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.provider_id == request.resource.data.providerId
+        && request.resource.data.providerId != request.auth.uid
+        && get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.status == 'AVAILABLE'
+        && (
+          !('verification' in get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data) ||
+          get(/databases/$(database)/documents/resources/$(request.resource.data.resourceId)).data.verification.status == 'VERIFIED'
+        );
+
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.providerId
+        && hasRole(request.auth.uid, 'provider')
+        && get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.status == 'active'
+        && resource.data.status == 'PENDING'
+        && request.resource.data.status in ['ACCEPTED', 'REJECTED']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // Eco activity is written only by trusted Cloud Functions and is private to its owner.
+    match /eco_activities/{activityId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.userId;
+      allow create, update, delete: if false;
+    }
+
+    match /user_saved_resources/{userId}/items/{resourceId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && hasRole(userId, 'receiver')
+        && get(/databases/$(database)/documents/profiles/$(userId)).data.status == 'active'
+        && request.resource.data.keys().hasOnly(['resourceId', 'savedAt'])
+        && request.resource.data.resourceId == resourceId
+        && request.resource.data.savedAt == request.time
+        && exists(/databases/$(database)/documents/resources/$(resourceId))
+        && get(/databases/$(database)/documents/resources/$(resourceId)).data.status == 'AVAILABLE'
+        && get(/databases/$(database)/documents/resources/$(resourceId)).data.provider_id != userId;
+      allow update: if false;
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Campus eligibility membership record for verified VIT students (Email & Password or Google).
+    match /vit_campus_members/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('(?i)^[^@]+@(vitstudent\\.ac\\.in|student\\.vit\\.ac\\.in)$');
+
+      allow create: if request.auth != null && request.auth.uid == userId
+        && request.auth.token.email is string
+        && request.auth.token.email.matches('(?i)^[^@]+@(vitstudent\\.ac\\.in|student\\.vit\\.ac\\.in)$')
+        && exists(/databases/$(database)/documents/profiles/$(userId))
+        && get(/databases/$(database)/documents/profiles/$(userId)).data.status == 'active'
+        && get(/databases/$(database)/documents/profiles/$(userId)).data.role != 'admin'
+        && request.resource.data.keys().hasOnly(['userId', 'email', 'campus', 'eligible', 'verifiedAt', 'createdAt'])
+        && request.resource.data.userId == userId
+        && request.resource.data.email is string
+        && request.resource.data.email.matches('(?i)^[^@]+@(vitstudent\\.ac\\.in|student\\.vit\\.ac\\.in)$')
+        && request.resource.data.campus == 'VIT Vellore'
+        && request.resource.data.eligible == true
+        && request.resource.data.verifiedAt == request.time
+        && request.resource.data.createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // Campus inventory is isolated from the main resource marketplace.
+    match /vit_campus_listings/{listingId} {
+      allow read: if isVITGoogleStudent();
+      allow create: if isVITGoogleStudent()
+        && validVITCampusListing(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isVITGoogleStudent()
+        && request.auth.uid == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'expiresAt', 'updatedAt'])
+        && request.resource.data.status in ['ACTIVE', 'REMOVED']
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= resource.data.availableUntil
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isVITGoogleStudent()
+        && request.auth.uid == resource.data.ownerId;
+    }
+
+    // Pickup instructions are intentionally not part of campus listing documents.
+    match /vit_campus_private_instructions/{listingId} {
+      allow read: if isVITGoogleStudent()
+        && exists(/databases/$(database)/documents/vit_campus_listings/$(listingId))
+        && get(/databases/$(database)/documents/vit_campus_listings/$(listingId)).data.ownerId == request.auth.uid;
+      allow create, update: if isVITGoogleStudent()
+        && request.resource.data.keys().hasOnly(['ownerId', 'instructions', 'updatedAt'])
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.instructions is string
+        && request.resource.data.instructions.size() <= 500
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            exists(/databases/$(database)/documents/vit_campus_listings/$(listingId)) &&
+            get(/databases/$(database)/documents/vit_campus_listings/$(listingId)).data.ownerId == request.auth.uid
+          ) ||
+          (
+            existsAfter(/databases/$(database)/documents/vit_campus_listings/$(listingId)) &&
+            getAfter(/databases/$(database)/documents/vit_campus_listings/$(listingId)).data.ownerId == request.auth.uid
+          )
+        );
+      allow delete: if isVITGoogleStudent()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /vit_campus_interest_requests/{requestId} {
+      allow create: if isVITGoogleStudent()
+        && request.resource.data.keys().hasAll([
+          'listingId', 'ownerId', 'requesterId', 'requesterEmail',
+          'itemTitle', 'category', 'exchangeType', 'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'listingId', 'ownerId', 'requesterId', 'requesterEmail',
+          'itemTitle', 'category', 'exchangeType', 'createdAt',
+          'status'
+        ])
+        && (!('status' in request.resource.data) || request.resource.data.status in ['PENDING'])
+        && request.resource.data.listingId is string
+        && requestId == request.resource.data.listingId + '__' + request.auth.uid
+        && request.resource.data.requesterId == request.auth.uid
+        && request.resource.data.requesterEmail == request.auth.token.email
+        && request.resource.data.itemTitle is string
+        && request.resource.data.category is string
+        && request.resource.data.exchangeType in ['Giveaway', 'Borrow', 'Exchange', 'Sale']
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/vit_campus_listings/$(request.resource.data.listingId))
+        && get(/databases/$(database)/documents/vit_campus_listings/$(request.resource.data.listingId)).data.ownerId == request.resource.data.ownerId
+        && request.resource.data.ownerId != request.auth.uid
+        && get(/databases/$(database)/documents/vit_campus_listings/$(request.resource.data.listingId)).data.status == 'ACTIVE'
+        && get(/databases/$(database)/documents/vit_campus_listings/$(request.resource.data.listingId)).data.expiresAt > request.time;
+      allow get: if isVITGoogleStudent()
+        && (
+          !exists(/databases/$(database)/documents/vit_campus_interest_requests/$(requestId))
+          || resource.data.requesterId == request.auth.uid
+          || resource.data.ownerId == request.auth.uid
+        );
+      allow list: if isVITGoogleStudent()
+        && (resource.data.requesterId == request.auth.uid || resource.data.ownerId == request.auth.uid);
+      allow update: if isVITGoogleStudent()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'pickupTime', 'pickupLocation', 'pickupNotes', 'approvedAt', 'updatedAt'])
+        && request.resource.data.status in ['PENDING', 'APPROVED', 'COMPLETED', 'DECLINED']
+        && (
+          !('pickupTime' in request.resource.data)
+          || request.resource.data.pickupTime == null
+          || (request.resource.data.pickupTime is string && request.resource.data.pickupTime.size() <= 100)
+        )
+        && (
+          !('pickupLocation' in request.resource.data)
+          || request.resource.data.pickupLocation == null
+          || (request.resource.data.pickupLocation is string && request.resource.data.pickupLocation.size() <= 200)
+        )
+        && (
+          !('pickupNotes' in request.resource.data)
+          || request.resource.data.pickupNotes == null
+          || (request.resource.data.pickupNotes is string && request.resource.data.pickupNotes.size() <= 500)
+        )
+        && (
+          !('approvedAt' in request.resource.data)
+          || request.resource.data.approvedAt is timestamp
+        )
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
     }
 
     // Deny everything else by default

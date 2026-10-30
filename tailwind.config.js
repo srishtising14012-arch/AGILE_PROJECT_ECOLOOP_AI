@@ -1,81 +1,69 @@
 /** @type {import('tailwindcss').Config} */
+const softBlueScale = {
+  50: '#F0F7FD',
+  100: '#E1EFFB',
+  200: '#C7E1F8',
+  300: '#A7D0F5',
+  400: '#88BDF2',
+  500: '#88BDF2',
+  600: '#6BAAEB',
+  700: '#4B91E0',
+  800: '#2D72C4',
+  900: '#1E4E8C',
+  950: '#133159',
+};
+
+const neutralScale = {
+  50: '#FFFFFF',
+  100: '#F8FAFC',
+  200: '#F1F5F9',
+  300: '#E2E8F0',
+  400: '#CBD5E1',
+  500: '#94A3B8',
+  600: '#64748B',
+  700: '#475569',
+  800: '#1E293B',
+  900: '#0F172A',
+  950: '#020617',
+};
+
+const blueAliases = Object.fromEntries(
+  [
+    'indigo', 'violet', 'blue', 'sky', 'purple', 'pink', 'rose', 'cyan',
+    'teal', 'aqua', 'forest', 'emerald', 'green', 'sage',
+  ].map((name) => [name, softBlueScale])
+);
+
+const neutralAliases = Object.fromEntries(
+  ['stone', 'gray', 'slate', 'zinc', 'neutral'].map((name) => [name, neutralScale])
+);
+
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
-        coral: {
-          50: '#fff4f1',
-          100: '#ffe3dc',
-          400: '#fb806b',
-          500: '#ee624f',
-          600: '#d94b3c',
-          700: '#b83b32',
-        },
-        aqua: {
-          50: '#effcfb',
-          100: '#d3f5f2',
-          400: '#44c9c0',
-          500: '#1baea8',
-          600: '#138d8a',
-          700: '#126f70',
-        },
-        // Primary — deep forest green
-        forest: {
-          50: '#f0f7f1',
-          100: '#dbedde',
-          200: '#b9dcbf',
-          300: '#8cc396',
-          400: '#5ea66d',
-          500: '#3d8a4f',
-          600: '#2c6e3c',
-          700: '#245832',
-          800: '#1f4629',
-          900: '#1a3a23',
-          950: '#0d2113',
-        },
-        // Secondary — earthy sage
-        sage: {
-          50: '#f5f7f3',
-          100: '#e9efe4',
-          200: '#d4e0c9',
-          300: '#b3c5a2',
-          400: '#8fa678',
-          500: '#728d5a',
-          600: '#587145',
-          700: '#475a38',
-          800: '#3a4a30',
-          900: '#313f29',
-          950: '#1a2316',
-        },
-        // Accent — warm amber (recycled/sun)
-        amber: {
-          50: '#fffbeb',
-          100: '#fef3c7',
-          200: '#fde68a',
-          300: '#fcd34d',
-          400: '#fbbf24',
-          500: '#f59e0b',
-          600: '#d97706',
-          700: '#b45309',
-          800: '#92400e',
-          900: '#78350f',
-          950: '#451a03',
-        },
-        // Neutrals — warm stone
-        stone: {
-          50: '#fafaf9',
-          100: '#f5f5f4',
-          200: '#e7e5e4',
-          300: '#d6d3d1',
-          400: '#a8a29e',
-          500: '#78716c',
-          600: '#57534e',
-          700: '#44403c',
-          800: '#292524',
-          900: '#1c1917',
-          950: '#0c0a09',
-        },
+        white: '#FFFFFF',
+        black: '#0F172A',
+        surface: '#FFFFFF',
+        surfaceRaised: '#F8FAFC',
+        primary: '#88BDF2',
+        primaryPink: '#88BDF2',
+        hotPink: '#6BAAEB',
+        glowPink: '#A7D0F5',
+        deepPink: '#1E4E8C',
+        textPrimary: '#0F172A',
+        textSecondary: '#64748B',
+        borderSoft: 'rgba(136, 189, 242, 0.4)',
+        borderPink: 'rgba(136, 189, 242, 0.65)',
+        seashell: '#F0F7FD',
+        garnet: '#88BDF2',
+        powder: '#E1EFFB',
+        dustyRose: '#A7D0F5',
+        vibrantTeal: '#88BDF2',
+        ocean: '#2D72C4',
+        ...blueAliases,
+        ...neutralAliases,
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
@@ -85,7 +73,7 @@ export default {
       animation: {
         'fade-in': 'fadeIn 0.5s ease-out',
         'fade-in-up': 'fadeInUp 0.6s ease-out',
-        'float': 'float 6s ease-in-out infinite',
+        float: 'float 6s ease-in-out infinite',
         'pulse-slow': 'pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite',
         'spin-slow': 'spin 8s linear infinite',
       },

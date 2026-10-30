@@ -2,6 +2,8 @@ import { type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import type { UserRole } from '@/lib/types';
+import { hasRole } from '@/lib/roles';
+import { isVITStudentEmail } from '@/lib/vitCampus';
 import { Recycle } from 'lucide-react';
 
 interface ProtectedRouteProps {
@@ -15,9 +17,9 @@ export default function ProtectedRoute({ children, roles }: ProtectedRouteProps)
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-stone-50 gap-4">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-white text-stone-900 gap-4">
         <div className="relative">
-          <Recycle className="text-forest-600 animate-spin-slow" size={40} />
+          <Recycle className="text-[#88BDF2] animate-spin-slow" size={40} />
         </div>
         <p className="text-sm font-medium text-stone-500">Loading your workspace…</p>
       </div>
@@ -25,20 +27,29 @@ export default function ProtectedRoute({ children, roles }: ProtectedRouteProps)
   }
 
   if (!user) {
+    if (location.pathname.startsWith('/vit')) {
+      return <Navigate to="/vit/access" replace />;
+    }
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
-  if (!user.emailVerified) {
+  if (!user.emailVerified && !isVITStudentEmail(user.email)) {
     return <Navigate to="/verify-email" replace />;
   }
 
-  if (roles && profile && !roles.includes(profile.role)) {
+  if (!profile) {
+    return <Navigate to="/profile" replace />;
+  }
+
+  if (roles && !roles.some((role) => hasRole(profile, role))) {
     const fallback =
-      profile.role === 'admin'
+      hasRole(profile, 'admin')
         ? '/admin/dashboard'
-        : profile.role === 'provider'
+        : hasRole(profile, 'provider')
           ? '/provider/dashboard'
-          : '/receiver/dashboard';
+          : hasRole(profile, 'receiver')
+            ? '/receiver/dashboard'
+            : '/profile';
     return <Navigate to={fallback} replace />;
   }
 

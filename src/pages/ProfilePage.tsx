@@ -12,7 +12,6 @@ import {
   LayoutDashboard,
   Calendar,
   Shield,
-  Recycle,
   Scale,
   ArrowLeftRight,
 } from 'lucide-react';
@@ -24,6 +23,8 @@ import Select from '@/components/ui/Select';
 import Card from '@/components/ui/Card';
 import Alert from '@/components/ui/Alert';
 import { useAuth, updateProfileDoc } from '@/context/AuthContext';
+import ReceiverMatchingSettings from '@/components/ReceiverMatchingSettings';
+import { hasRole } from '@/lib/roles';
 
 export default function ProfilePage() {
   const { user, profile, signOut, refreshProfile } = useAuth();
@@ -83,7 +84,7 @@ export default function ProfilePage() {
 
   if (!profile) {
     return (
-      <div className="min-h-screen flex flex-col bg-stone-50">
+      <div className="min-h-screen flex flex-col bg-white text-stone-900 mesh-pattern">
         <Navbar />
         <div className="flex-1 flex items-center justify-center">
           <p className="text-stone-500">Loading profile…</p>
@@ -95,15 +96,17 @@ export default function ProfilePage() {
   const dashboardPath =
     profile.role === 'admin'
       ? '/admin/dashboard'
-      : profile.role === 'provider'
+      : hasRole(profile, 'provider')
         ? '/provider/dashboard'
         : '/receiver/dashboard';
 
-  const roleBadge = {
-    provider: { label: 'Provider', classes: 'bg-forest-100 text-forest-700' },
-    receiver: { label: 'Receiver', classes: 'bg-sage-100 text-sage-700' },
-    admin: { label: 'Admin', classes: 'bg-amber-100 text-amber-700' },
-  }[profile.role];
+  const roleBadge = profile.role === 'admin'
+    ? { label: 'Admin', classes: 'bg-amber-100 text-amber-700' }
+    : hasRole(profile, 'provider') && hasRole(profile, 'receiver')
+      ? { label: 'Lister & Seeker', classes: 'bg-indigo-100 text-indigo-700' }
+      : hasRole(profile, 'provider')
+        ? { label: 'Lister', classes: 'bg-forest-100 text-forest-700' }
+        : { label: 'Seeker', classes: 'bg-sage-100 text-sage-700' };
 
   const initials = profile.full_name
     .split(' ')
@@ -113,10 +116,10 @@ export default function ProfilePage() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50">
+    <div className="min-h-screen flex flex-col bg-white text-stone-900 mesh-pattern">
       <Navbar />
       <main className="flex-1">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-10">
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
             <div className="flex items-center gap-4">
@@ -148,8 +151,7 @@ export default function ProfilePage() {
           {error && <Alert type="error" message={error} className="mb-6" />}
           {success && <Alert type="success" message={success} className="mb-6" />}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <Card className="p-5"><p className="text-sm text-stone-500 flex items-center gap-2"><Recycle size={16} className="text-forest-600" /> Eco points</p><p className="font-display font-extrabold text-2xl text-stone-900 mt-2">{profile.eco_points}</p></Card>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
             <Card className="p-5"><p className="text-sm text-stone-500 flex items-center gap-2"><Scale size={16} className="text-forest-600" /> Resources recovered</p><p className="font-display font-extrabold text-2xl text-stone-900 mt-2">{profile.resources_recovered} kg</p></Card>
             <Card className="p-5"><p className="text-sm text-stone-500 flex items-center gap-2"><ArrowLeftRight size={16} className="text-forest-600" /> Successful exchanges</p><p className="font-display font-extrabold text-2xl text-stone-900 mt-2">{profile.successful_exchanges}</p></Card>
           </div>
@@ -229,7 +231,7 @@ export default function ProfilePage() {
                   <label className="block text-sm font-semibold text-stone-700 mb-1.5">Role</label>
                   <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-stone-50 border border-stone-200 text-sm text-stone-700">
                     <Briefcase size={18} className="text-stone-400" />
-                    <span className="capitalize">{profile.role}</span>
+                    <span>{roleBadge.label}</span>
                   </div>
                 </div>
               </div>
@@ -315,6 +317,7 @@ export default function ProfilePage() {
               </div>
             )}
           </form>
+          {hasRole(profile, 'receiver') && <ReceiverMatchingSettings />}
         </div>
       </main>
       <Footer />

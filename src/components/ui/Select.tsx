@@ -15,20 +15,20 @@ const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={selectId} className="block text-sm font-semibold text-stone-700 mb-1.5">
+          <label htmlFor={selectId} className="block text-sm font-semibold text-stone-800 mb-1.5">
             {label}
-            {required && <span className="text-forest-600 ml-0.5">*</span>}
+            {required && <span className="text-[#2D72C4] ml-0.5">*</span>}
           </label>
         )}
         <select
           ref={ref}
           id={selectId}
-          className={`w-full rounded-xl border bg-white px-4 py-3 text-sm text-stone-900 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-forest-500/40 focus:border-forest-500 appearance-none bg-no-repeat ${
-            error ? 'border-red-400 focus:ring-red-500/40 focus:border-red-500' : 'border-stone-300'
+          className={`w-full rounded-xl border border-[#88BDF2]/60 bg-white px-4 py-3 text-sm text-[#0F172A] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#88BDF2]/40 focus:border-[#88BDF2] appearance-none bg-no-repeat ${
+            error ? 'border-red-400 focus:ring-red-500/40 focus:border-red-500' : ''
           } ${className}`}
           style={{
             backgroundImage:
-              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2378716c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")",
+              "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%232D72C4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\")",
             backgroundPosition: 'right 1rem center',
             backgroundSize: '16px',
             paddingRight: '2.75rem',

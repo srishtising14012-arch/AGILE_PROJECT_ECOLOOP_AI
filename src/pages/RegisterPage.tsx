@@ -67,6 +67,7 @@ export default function RegisterPage() {
         phone: form.phone.trim(),
         city: form.city.trim(),
         account_type: form.account_type as AccountType,
+        roles: ['provider', 'receiver'],
         role: form.role as UserRole,
         organization_name: isOrg ? form.organization_name.trim() : undefined,
         organization_type: isOrg ? form.organization_type.trim() : undefined,
@@ -178,19 +179,22 @@ export default function RegisterPage() {
             ]}
           />
           <Select
-            label="Role"
+            label="Starting dashboard"
             name="role"
-            placeholder="Choose role"
+            placeholder="Choose starting dashboard"
             value={form.role}
             onChange={(e) => update('role', e.target.value)}
             error={errors.role}
             required
             options={[
-              { value: 'provider', label: 'Provider — I have surplus to share' },
-              { value: 'receiver', label: 'Receiver — I need resources' },
+              { value: 'provider', label: 'Lister — I have surplus to share' },
+              { value: 'receiver', label: 'Seeker — I need resources' },
             ]}
           />
         </div>
+        <p className="text-xs text-stone-500 -mt-2">
+          Your account can use both lister and seeker dashboards. This only chooses which one opens first.
+        </p>
 
         {isOrg && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-sage-50 border border-sage-200 animate-fade-in">

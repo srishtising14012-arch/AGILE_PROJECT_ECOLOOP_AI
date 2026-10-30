@@ -9,11 +9,14 @@ export interface Profile {
   phone: string | null;
   city: string | null;
   account_type: AccountType;
+  roles: UserRole[];
+  /** Legacy primary role retained while older app surfaces are migrated. */
   role: UserRole;
   organization_name: string | null;
   organization_type: string | null;
   address: string | null;
   avatar_url: string | null;
+  timeZone?: string;
   status: 'active' | 'suspended';
   eco_points: number;
   resources_recovered: number;
@@ -34,11 +37,15 @@ export interface AuthContextValue {
   loading: boolean;
   signUp: (data: SignUpData) => Promise<void>;
   signIn: (email: string, password: string) => Promise<UserRole>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
+  linkGoogleToExistingAccount: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   sendVerificationEmail: () => Promise<void>;
   refreshAuthUser: () => Promise<boolean>;
   refreshProfile: () => Promise<void>;
+  enableRole: (role: Exclude<UserRole, 'admin'>) => Promise<void>;
 }
 
 export interface SignUpData {
@@ -48,11 +55,15 @@ export interface SignUpData {
   phone: string;
   city: string;
   account_type: AccountType;
+  roles: Exclude<UserRole, 'admin'>[];
   role: UserRole;
   organization_name?: string;
   organization_type?: string;
   address?: string;
 }
+
+export type ExchangeType = 'Giveaway' | 'Borrow' | 'Sale' | 'Exchange';
+export const EXCHANGE_TYPES: ExchangeType[] = ['Giveaway', 'Borrow', 'Sale', 'Exchange'];
 
 // Resource/Listing types for Module 2
 export type ResourceCategory =
@@ -128,10 +139,16 @@ export interface CreateResourceData {
   image_url?: string | null;
   city: string;
   area?: string | null;
+  address?: string | null;
+  location_confirmed?: boolean;
   latitude?: number | null;
   longitude?: number | null;
   available_from: string;
   available_until: string;
+  exchange_type?: ExchangeType;
+  price?: number | null;
+  borrow_days?: number | null;
+  exchange_item?: string | null;
 }
 
 export interface ResourceAiAnalysis {
@@ -164,6 +181,8 @@ export interface Resource {
   image_url: string | null;
   city: string;
   area: string | null;
+  address: string | null;
+  location_confirmed: boolean;
   latitude: number | null;
   longitude: number | null;
   status: ResourceStatus;
@@ -175,4 +194,22 @@ export interface Resource {
   ai_confirmed?: boolean;
   ai_feedback?: ResourceAiFeedback | null;
   verification?: ResourceVerification | null;
+  exchange_type?: ExchangeType;
+  price?: number | null;
+  borrow_days?: number | null;
+  exchange_item?: string | null;
+}
+
+export type ResourceRequestStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED';
+
+export interface ResourceInterestRequest {
+  id: string;
+  resourceId: string;
+  resourceTitle: string;
+  providerId: string;
+  receiverId: string;
+  message: string;
+  status: ResourceRequestStatus;
+  createdAt: string;
+  updatedAt: string;
 }

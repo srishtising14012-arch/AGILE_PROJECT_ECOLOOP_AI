@@ -26,11 +26,14 @@ stages:
       inputs:
         version: '20.x'
 
-    - script: npm install
+    - script: npm ci
       displayName: 'Install dependencies'
 
     - script: npm run typecheck
       displayName: 'Type-check project'
+
+    - script: npm test
+      displayName: 'Run unit tests'
 
     - script: npm run build
       displayName: 'Build EcoLoop-AI'
@@ -42,8 +45,11 @@ stages:
         VITE_FIREBASE_MESSAGING_SENDER_ID: $(VITE_FIREBASE_MESSAGING_SENDER_ID)
         VITE_FIREBASE_APP_ID: $(VITE_FIREBASE_APP_ID)
 
+    - script: npm ci --prefix functions
+      displayName: 'Install Cloud Functions dependencies'
 
-
+    - script: npm --prefix functions run build
+      displayName: 'Type-check Firebase Cloud Functions'
 
     - task: PublishPipelineArtifact@1
       displayName: 'Publish build artifact'
@@ -99,5 +105,5 @@ stages:
 
           - script: |
               export GOOGLE_APPLICATION_CREDENTIALS="$(firebaseKey.secureFilePath)"
-              firebase deploy --only hosting --project ecoloopai-d7348
-            displayName: 'Deploy to Firebase Hosting'
+              firebase deploy --only hosting,functions,firestore:rules,firestore:indexes --project ecoloopai-d7348
+            displayName: 'Deploy app, route functions, rules, and indexes'

@@ -18,7 +18,7 @@ export default function VerifyEmailPage() {
     setLoading(true);
     try {
       const verified = await refreshAuthUser();
-      if (verified) navigate('/profile', { replace: true });
+      if (verified) navigate('/dashboard-choice', { replace: true });
       else setMessage('Your email is not verified yet. Open the link in your inbox and try again.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not check verification status.');

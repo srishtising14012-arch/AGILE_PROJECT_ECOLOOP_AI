@@ -4,6 +4,8 @@ interface LogoProps {
   className?: string;
   showText?: boolean;
   size?: 'sm' | 'md' | 'lg';
+  brandText?: string;
+  accentText?: string;
 }
 
 const sizeMap = {
@@ -12,19 +14,36 @@ const sizeMap = {
   lg: { icon: 34, text: 'text-3xl' },
 };
 
-export default function Logo({ className = '', showText = true, size = 'md' }: LogoProps) {
+export default function Logo({
+  className = '',
+  showText = true,
+  size = 'md',
+  brandText,
+  accentText,
+}: LogoProps) {
   const s = sizeMap[size];
+  const isEvit = brandText === 'EVIT';
+
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
       <div className="relative">
-        <div className="absolute inset-0 bg-forest-400/30 blur-md rounded-full" />
-        <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-forest-500 to-forest-700 shadow-lg shadow-forest-900/20">
+        <div className="absolute inset-0 rounded-full bg-[#88BDF2]/30 blur-md" />
+        <div className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-[#88BDF2] bg-[#88BDF2] shadow-[0_3px_12px_rgba(136,189,242,0.4)]">
           <Recycle className="text-white" size={s.icon} strokeWidth={2.5} />
         </div>
       </div>
       {showText && (
-        <span className={`font-display font-extrabold tracking-tight text-stone-900 ${s.text}`}>
-          EcoLoop<span className="text-forest-600"> AI</span>
+        <span className={`font-display font-extrabold tracking-tight text-[#0F172A] ${s.text}`}>
+          {isEvit ? (
+            <>
+              E<span className="text-[#2D72C4]">VIT</span>
+            </>
+          ) : (
+            <>
+              {brandText ?? 'EcoLoop'}
+              <span className="text-[#2D72C4]">{accentText ?? ' AI'}</span>
+            </>
+          )}
         </span>
       )}
     </div>

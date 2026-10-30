@@ -13,23 +13,23 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-semibold text-stone-700 mb-1.5">
+          <label htmlFor={inputId} className="block text-sm font-semibold text-[#0F172A] mb-1.5">
             {label}
-            {required && <span className="text-forest-600 ml-0.5">*</span>}
+            {required && <span className="text-red-500 ml-0.5">*</span>}
           </label>
         )}
         <div className="relative">
           {icon && (
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none">
+            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#2D72C4] pointer-events-none">
               {icon}
             </span>
           )}
           <input
             ref={ref}
             id={inputId}
-            className={`w-full rounded-xl border bg-white px-4 py-3 text-sm text-stone-900 placeholder:text-stone-400 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-forest-500/40 focus:border-forest-500 ${
+            className={`w-full rounded-xl border border-[#88BDF2]/60 bg-white px-4 py-3 text-sm text-[#0F172A] placeholder:text-[#94A3B8] transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-[#88BDF2]/50 focus:border-[#88BDF2] ${
               icon ? 'pl-11' : ''
-            } ${error ? 'border-red-400 focus:ring-red-500/40 focus:border-red-500' : 'border-stone-300'} ${className}`}
+            } ${error ? 'border-red-400 focus:ring-red-500/40 focus:border-red-500' : ''} ${className}`}
             {...props}
           />
         </div>
